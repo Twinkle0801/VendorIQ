@@ -5,6 +5,7 @@ const links = [
   { to: '/analyze', number: '02', label: 'ANALYZE' },
   { to: '/decide', number: '03', label: 'DECIDE' },
   { to: '/ask', number: '04', label: 'ASK AI' },
+  { to: '/requirements', number: '—', label: 'REQUIREMENTS' },
 ]
 
 const linkClasses = ({ isActive }) =>
