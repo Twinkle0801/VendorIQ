@@ -9,3 +9,11 @@ export function formatBytes(bytes) {
 export function formatNumber(value) {
   return value.toLocaleString()
 }
+
+export function formatScore(value) {
+  return value.toFixed(1)
+}
+
+export function formatIndex(index) {
+  return String(index + 1).padStart(2, '0')
+}

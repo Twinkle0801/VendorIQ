@@ -1,25 +1,33 @@
 import { NavLink } from 'react-router-dom'
 
 const links = [
-  { to: '/', label: 'Upload & Requirements' },
-  { to: '/dashboard', label: 'Analysis Dashboard' },
-  { to: '/chat', label: 'Ask Procurement AI' },
+  { to: '/', number: '01', label: 'INGEST' },
+  { to: '/analyze', number: '02', label: 'ANALYZE' },
+  { to: '/decide', number: '03', label: 'DECIDE' },
+  { to: '/ask', number: '04', label: 'ASK AI' },
 ]
 
 const linkClasses = ({ isActive }) =>
-  `px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-    isActive ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+  `shrink-0 border-b-2 px-1 py-1 font-mono text-xs tracking-widest transition-colors ${
+    isActive
+      ? 'border-accent text-paper'
+      : 'border-transparent text-mist hover:border-line hover:text-paper'
   }`
 
 export function NavBar() {
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
-        <span className="text-lg font-semibold text-slate-900">VendorIQ</span>
-        <nav className="flex gap-1">
+    <header className="border-b border-line bg-ink/95 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <NavLink to="/" className="text-sm font-semibold tracking-widest text-paper">
+          VENDORIQ
+        </NavLink>
+        <nav
+          aria-label="Primary"
+          className="flex gap-6 overflow-x-auto whitespace-nowrap sm:gap-8"
+        >
           {links.map((link) => (
             <NavLink key={link.to} to={link.to} end={link.to === '/'} className={linkClasses}>
-              {link.label}
+              {link.number} {link.label}
             </NavLink>
           ))}
         </nav>

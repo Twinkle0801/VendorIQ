@@ -26,15 +26,48 @@ export const api = {
       body: JSON.stringify({ requirements }),
     }),
   getDashboard: () => requestJson('/dashboard'),
-  uploadVendors: async (files) => {
-    const formData = new FormData()
-    for (const file of files) formData.append('files', file)
-    // No Content-Type header here -- the browser sets the multipart
-    // boundary itself, which requestJson's fixed JSON header would break.
-    const res = await fetch(`${API_BASE_URL}/vendors/upload`, {
+  runAnalysis: () => requestJson('/analyze', { method: 'POST' }),
+  askQuestion: (question) =>
+    requestJson('/ask', {
       method: 'POST',
-      body: formData,
-    })
-    return handleResponse(res, '/vendors/upload')
-  },
+      body: JSON.stringify({ question }),
+    }),
+
+  /**
+   * Uploads vendor proposal PDFs and reports real byte-level progress via
+   * XMLHttpRequest (fetch() has no upload-progress event). onProgress
+   * receives an integer 0-100.
+   */
+  uploadVendors: (files, onProgress) =>
+    new Promise((resolve, reject) => {
+      const formData = new FormData()
+      for (const file of files) formData.append('files', file)
+
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `${API_BASE_URL}/vendors/upload`)
+
+      if (onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            onProgress(Math.round((event.loaded / event.total) * 100))
+          }
+        }
+      }
+
+      xhr.onload = () => {
+        let body = {}
+        try {
+          body = JSON.parse(xhr.responseText)
+        } catch {
+          // non-JSON error body, fall through with an empty object
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(body)
+        } else {
+          reject(new Error(body.detail ?? `Upload failed with ${xhr.status}`))
+        }
+      }
+      xhr.onerror = () => reject(new Error('Network error while uploading.'))
+      xhr.send(formData)
+    }),
 }
