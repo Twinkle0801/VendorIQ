@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_db()
     if not settings.ai_configured:
         logger.warning(
-            "ANTHROPIC_API_KEY is not set. The app will start normally, but "
+            "GEMINI_API_KEY is not set. The app will start normally, but "
             "AI-dependent endpoints will return a configuration error until "
             "it is provided in backend/.env."
         )

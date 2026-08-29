@@ -1,4 +1,8 @@
+from dataclasses import dataclass
+
 from fastapi.testclient import TestClient
+
+import app.api.analysis as analysis_module
 
 
 def test_health_ok(client: TestClient) -> None:
@@ -14,6 +18,18 @@ def test_vendors_list_starts_empty(client: TestClient) -> None:
     assert response.status_code == 200
 
 
-def test_analysis_not_yet_implemented(client: TestClient) -> None:
+@dataclass
+class _FakeSettings:
+    ai_configured: bool = False
+
+
+def test_analyze_without_api_key_returns_clear_config_error(client: TestClient, monkeypatch) -> None:
+    # Force the missing-key state explicitly rather than relying on the
+    # ambient absence of GEMINI_API_KEY -- a real backend/.env may exist
+    # on disk (e.g. a developer's local key), and Settings reads that file
+    # directly regardless of the test process's environment.
+    monkeypatch.setattr(analysis_module, "get_settings", lambda: _FakeSettings(ai_configured=False))
+
     response = client.post("/analyze")
-    assert response.status_code == 501
+    assert response.status_code == 503
+    assert "GEMINI_API_KEY" in response.json()["detail"]

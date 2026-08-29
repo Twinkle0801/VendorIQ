@@ -21,8 +21,8 @@ class Settings(BaseSettings):
 
     database_url: str = f"sqlite:///{(DATA_DIR / 'vendoriq.db').as_posix()}"
 
-    anthropic_api_key: str | None = None
-    anthropic_model: str = "claude-sonnet-4-5"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.7-flash"
 
     cors_origins: list[str] = [
         "http://localhost:5173",
@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     @property
     def ai_configured(self) -> bool:
-        return bool(self.anthropic_api_key)
+        return bool(self.gemini_api_key)
 
 
 @lru_cache
