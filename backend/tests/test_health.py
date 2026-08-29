@@ -1,14 +1,4 @@
-import pytest
 from fastapi.testclient import TestClient
-
-from app.main import app
-
-
-@pytest.fixture(scope="module")
-def client():
-    # Runs FastAPI's lifespan (including init_db) around the whole module.
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 def test_health_ok(client: TestClient) -> None:
