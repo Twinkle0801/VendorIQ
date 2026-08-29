@@ -17,3 +17,8 @@ export function formatScore(value) {
 export function formatIndex(index) {
   return String(index + 1).padStart(2, '0')
 }
+
+export function formatCurrency(value) {
+  if (value == null || Number.isNaN(value)) return null
+  return `$${Math.round(value).toLocaleString()}`
+}
