@@ -198,6 +198,34 @@ The following are **not implemented** and are listed only as possible future wor
 - Authentication and multi-user support.
 - Rate limiting on AI-backed endpoints.
 
+## Deployment
+
+VendorIQ deploys as two independent services: the backend (FastAPI) on Railway, and the frontend (Vite/React) on Vercel.
+
+### Backend — Railway
+
+- **Root directory:** `backend/`
+- **Install command:** `pip install -r requirements.txt`
+- **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (already declared in `backend/railway.json`)
+- **Python version:** pinned via `backend/.python-version` (3.11, matching the version the test suite is verified against)
+- **Persistent Volume (required):** attach a Railway Volume mounted at `backend/data`. This directory holds the SQLite database and uploaded PDFs — without a persistent Volume, that data is lost on every redeploy/restart. The Volume itself is created and mounted manually in the Railway dashboard; it is not configured in code.
+- **Environment variables (set in the Railway dashboard, never committed):**
+  - `GEMINI_API_KEY` — required for AI features. Must exist only on the backend; it is never read by or exposed to the frontend.
+  - `GEMINI_MODEL` — optional, overrides the default model.
+  - `ENVIRONMENT=production`
+  - `CORS_ORIGINS` — comma-separated list of allowed frontend origins, e.g. `https://your-app.vercel.app`. If unset, only the localhost dev origins are allowed.
+
+### Frontend — Vercel
+
+- **Root directory:** `frontend/`
+- **Framework preset:** Vite (build command `vite build`, output directory `dist/`, both auto-detected)
+- **Environment variable:** `VITE_API_BASE_URL` — the deployed backend's public URL. Vite inlines this at **build time**, so it must be set in the Vercel project before/at build, not only at runtime.
+
+### Notes
+
+- CORS must be updated with the live Vercel URL (via `CORS_ORIGINS` on the backend) after the frontend's URL is known, then the backend redeployed.
+- No secrets belong in this README or in either `.env.example` file — set real values only in each platform's environment variable settings.
+
 ## Demo / Submission
 
 - **Live Demo:** [To be added]
