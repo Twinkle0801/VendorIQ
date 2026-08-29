@@ -8,6 +8,7 @@ import { AnalyzePage } from './pages/AnalyzePage'
 import { AskPage } from './pages/AskPage'
 import { DecidePage } from './pages/DecidePage'
 import { ExportDecisionPage } from './pages/ExportDecisionPage'
+import { HistoryPage } from './pages/HistoryPage'
 import { IngestPage } from './pages/IngestPage'
 import { RequirementsPage } from './pages/RequirementsPage'
 
@@ -28,6 +29,7 @@ function App() {
               <Route path="/decide/export" element={<ExportDecisionPage />} />
               <Route path="/ask" element={<AskPage />} />
               <Route path="/requirements" element={<RequirementsPage />} />
+              <Route path="/history" element={<HistoryPage />} />
             </Routes>
             <div className="print:hidden">
               <DevStatus />

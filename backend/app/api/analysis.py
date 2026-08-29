@@ -3,8 +3,10 @@
 POST /analyze runs the full pipeline: AI vendor-profile extraction ->
 deterministic + AI-assisted requirement matching -> hybrid risk detection ->
 deterministic scoring -> ranking -> recommendation -> persisted
-AnalysisResult. GET /dashboard returns the latest persisted result
-unchanged (Phase 1 behavior).
+AnalysisResult. GET /dashboard returns the current (non-superseded)
+persisted result. GET /analysis/history and /analysis/history/{id} expose
+every past run -- see AnalysisResult's docstring for the current/historical
+model (Phase 6).
 """
 import logging
 import uuid
@@ -18,7 +20,7 @@ from app.db.database import get_db
 from app.db.models import AnalysisResult
 from app.db.models import Requirement as RequirementModel
 from app.db.models import Vendor
-from app.schemas.analysis import DashboardResult, RequirementResult
+from app.schemas.analysis import AnalysisHistoryEntry, DashboardResult, RequirementResult
 from app.schemas.risk import Risk
 from app.schemas.vendor import VendorProfile
 from app.services.extraction_service import extract_vendor_profile
@@ -111,10 +113,22 @@ def run_analysis(db: Session = Depends(get_db)) -> DashboardResult:
         generated_at=datetime.now(timezone.utc),
     )
 
+    _supersede_current_analysis(db)
     db.add(AnalysisResult(id=str(uuid.uuid4()), result=dashboard_result.model_dump(mode="json")))
     db.commit()
 
     return dashboard_result
+
+
+def _supersede_current_analysis(db: Session) -> None:
+    """Marks any existing current run (superseded_at IS NULL) as superseded.
+
+    Called right before a new run is persisted, so at most one row is ever
+    current at a time -- the invariant GET /dashboard and the history list
+    both rely on. Historical rows are never deleted, only marked."""
+    now = datetime.now(timezone.utc)
+    for analysis in db.query(AnalysisResult).filter(AnalysisResult.superseded_at.is_(None)).all():
+        analysis.superseded_at = now
 
 
 def _ensure_profile(vendor: Vendor, db: Session) -> VendorProfile:
@@ -141,7 +155,43 @@ def _ensure_profile(vendor: Vendor, db: Session) -> VendorProfile:
 
 @router.get("/dashboard", response_model=DashboardResult | None)
 def get_dashboard(db: Session = Depends(get_db)) -> dict | None:
-    latest = (
-        db.query(AnalysisResult).order_by(AnalysisResult.created_at.desc()).first()
+    current = (
+        db.query(AnalysisResult)
+        .filter(AnalysisResult.superseded_at.is_(None))
+        .order_by(AnalysisResult.created_at.desc())
+        .first()
     )
-    return latest.result if latest else None
+    return current.result if current else None
+
+
+def _history_entry(analysis: AnalysisResult) -> AnalysisHistoryEntry:
+    """Derives a lightweight history-list entry from one persisted row's
+    full DashboardResult snapshot -- no extra data is stored for this."""
+    result = analysis.result
+    decision_summary = result.get("decision_summary", {})
+    return AnalysisHistoryEntry(
+        id=analysis.id,
+        created_at=analysis.created_at,
+        superseded_at=analysis.superseded_at,
+        is_current=analysis.superseded_at is None,
+        recommended_vendor_name=decision_summary.get("recommended_vendor_name"),
+        overall_score=decision_summary.get("overall_score"),
+        vendor_count=len(result.get("vendors", [])),
+    )
+
+
+@router.get("/analysis/history", response_model=list[AnalysisHistoryEntry])
+def list_analysis_history(db: Session = Depends(get_db)) -> list[AnalysisHistoryEntry]:
+    """Every past /analyze run, newest first -- current and superseded
+    alike. Nothing is ever deleted from this list; see AnalysisResult's
+    docstring."""
+    analyses = db.query(AnalysisResult).order_by(AnalysisResult.created_at.desc()).all()
+    return [_history_entry(a) for a in analyses]
+
+
+@router.get("/analysis/history/{analysis_id}", response_model=DashboardResult)
+def get_analysis_history_detail(analysis_id: str, db: Session = Depends(get_db)) -> dict:
+    analysis = db.get(AnalysisResult, analysis_id)
+    if analysis is None:
+        raise HTTPException(status_code=404, detail="Analysis run not found.")
+    return analysis.result

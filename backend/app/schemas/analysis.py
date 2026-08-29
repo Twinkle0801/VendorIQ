@@ -64,3 +64,20 @@ class DashboardResult(BaseModel):
     ranking: list[str]  # vendor_ids, highest score first
     decision_summary: DecisionSummary
     generated_at: datetime
+
+
+class AnalysisHistoryEntry(BaseModel):
+    """Lightweight summary of one past /analyze run, for GET /analysis/history.
+
+    Derived entirely from an already-persisted AnalysisResult row -- no new
+    data is captured for this, it's just a smaller view over the same
+    DashboardResult snapshot plus the row's own current/historical state.
+    """
+
+    id: str
+    created_at: datetime
+    superseded_at: datetime | None
+    is_current: bool
+    recommended_vendor_name: str | None
+    overall_score: float | None
+    vendor_count: int

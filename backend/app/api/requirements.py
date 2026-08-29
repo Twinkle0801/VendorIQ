@@ -4,6 +4,7 @@ This is plain CRUD (no AI involved), so it's fully implemented in Phase 0
 rather than stubbed -- requirement *matching* against vendors is Phase 3.
 """
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -29,13 +30,16 @@ def replace_requirements(
 
     Every persisted AnalysisResult was scored against the *previous*
     requirement set -- once that set changes, the old result no longer
-    reflects reality. It's deleted here (not just left stale) so
-    GET /dashboard correctly reverts to "no analysis yet" instead of
-    silently keeping a decision that no longer matches the requirements
-    it's shown alongside.
+    reflects reality. The current run is marked superseded here (not
+    deleted) so GET /dashboard correctly reverts to "no analysis yet"
+    instead of silently keeping a decision that no longer matches the
+    requirements it's shown alongside, while the superseded run stays
+    available in history (Phase 6).
     """
     db.query(RequirementModel).delete()
-    db.query(AnalysisResult).delete()
+    db.query(AnalysisResult).filter(AnalysisResult.superseded_at.is_(None)).update(
+        {"superseded_at": datetime.now(timezone.utc)}
+    )
 
     rows = [
         RequirementModel(

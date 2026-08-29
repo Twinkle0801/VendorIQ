@@ -6,6 +6,7 @@ handles safe upload, storage, and PyMuPDF text extraction.
 import logging
 import re
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -87,22 +88,26 @@ def delete_vendor(vendor_id: str, db: Session = Depends(get_db)) -> VendorDelete
 
 
 def _invalidate_stale_analysis(db: Session, vendor_id: str) -> None:
-    """Deletes any persisted AnalysisResult snapshot that includes the vendor
-    being removed.
+    """Marks the current AnalysisResult snapshot as superseded if it
+    includes the vendor being removed.
 
     AnalysisResult stores the whole DashboardResult as one frozen JSON blob
     per run rather than normalized per-vendor rows (see its model docstring),
     so there is no way to strike just one vendor out of an existing snapshot
     without recomputing scores/ranking/recommendation that were built by
-    comparing it against the others. Invalidating the snapshot instead is
+    comparing it against the others. Superseding the snapshot instead is
     the safe option: GET /dashboard reverts to "no analysis yet" and the
     next POST /analyze regenerates a correct one from the vendors that
-    remain, untouched.
+    remain, untouched -- but the superseded run stays available in history
+    (Phase 6) rather than being destroyed. Only the current row is ever
+    touched here; already-historical rows are left exactly as they are.
     """
-    for analysis in db.query(AnalysisResult).all():
-        vendor_ids = {v.get("vendor_id") for v in analysis.result.get("vendors", [])}
-        if vendor_id in vendor_ids:
-            db.delete(analysis)
+    current = db.query(AnalysisResult).filter(AnalysisResult.superseded_at.is_(None)).first()
+    if current is None:
+        return
+    vendor_ids = {v.get("vendor_id") for v in current.result.get("vendors", [])}
+    if vendor_id in vendor_ids:
+        current.superseded_at = datetime.now(timezone.utc)
 
 
 @router.post("/upload", response_model=VendorUploadResponse)

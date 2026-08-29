@@ -67,10 +67,14 @@ class Requirement(Base):
 
 
 class AnalysisResult(Base):
-    """The most recent full decision-engine output (the DashboardResult).
+    """One full decision-engine output (a DashboardResult) from a single
+    /analyze run.
 
-    Single-session tool: we keep the latest analysis rather than a history
-    table, matching the "no auth / no multi-tenant" constraint.
+    Every successful run is kept -- rows are never deleted. `superseded_at`
+    is NULL for exactly the current run (the one GET /dashboard serves) and
+    set the moment a run is superseded, either by a fresh /analyze or by an
+    invalidating vendor-delete/requirements-save. Non-null rows remain
+    available via GET /analysis/history for run comparison.
     """
 
     __tablename__ = "analysis_results"
@@ -78,3 +82,4 @@ class AnalysisResult(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     result: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
