@@ -7,8 +7,17 @@ import { api } from '../services/api'
 import { MATCH_QUALITY_META, shortFieldLabel } from '../utils/analyze'
 import { formatScore } from '../utils/format'
 
+/** Every timestamp here is a UTC instant, but the shape of the string
+ * differs by source: `generated_at` (from a full run snapshot) keeps the
+ * "Z" suffix it was first serialized with, while `created_at`/
+ * `superseded_at` (from the lightweight history-list row) round-trip
+ * through SQLite as a naive datetime and lose it -- `new Date()` parses a
+ * suffix-less string as local time instead of UTC, which is what produced
+ * two different times for the same run. Normalizing to always carry a UTC
+ * marker before parsing makes both render identically. */
 function formatTimestamp(iso) {
-  return new Date(iso).toLocaleString()
+  const hasOffset = /Z$|[+-]\d{2}:?\d{2}$/.test(iso)
+  return new Date(hasOffset ? iso : `${iso}Z`).toLocaleString()
 }
 
 /** Vendors keyed by vendor_id, for matching the same vendor across two
