@@ -18,6 +18,17 @@ export function formatIndex(index) {
   return String(index + 1).padStart(2, '0')
 }
 
+/** Compact currency for dense UI ("$940K", "$1.15M"). Falls back to a
+ * plain dollar amount below $10K, where compacting would lose precision
+ * that matters (e.g. "$8K" hiding an $8,400 price). */
+export function formatCurrencyCompact(value) {
+  if (value == null || Number.isNaN(value)) return null
+  const abs = Math.abs(value)
+  if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`
+  if (abs >= 10_000) return `$${Math.round(value / 1000)}K`
+  return `$${value.toLocaleString()}`
+}
+
 export function formatCurrency(value) {
   if (value == null || Number.isNaN(value)) return null
   return `$${Math.round(value).toLocaleString()}`

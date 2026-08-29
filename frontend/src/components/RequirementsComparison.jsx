@@ -1,18 +1,4 @@
-const OPERATOR_SYMBOLS = {
-  lte: '≤',
-  gte: '≥',
-  eq: '=',
-  contains: 'CONTAINS',
-  exists: 'REQUIRED',
-}
-
-function requirementLabel(requirement) {
-  if (requirement.requirement_type === 'numeric') {
-    const symbol = OPERATOR_SYMBOLS[requirement.operator] ?? requirement.operator
-    return `${requirement.field} ${symbol} ${requirement.value}`
-  }
-  return requirement.field
-}
+import { requirementLabel } from '../utils/analyze'
 
 function MatchMark({ result }) {
   if (!result) {

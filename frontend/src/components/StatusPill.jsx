@@ -1,6 +1,7 @@
 const TONE_CLASSES = {
   accent: 'text-accent border-accent/40',
   danger: 'text-danger border-danger/40',
+  warning: 'text-warning border-warning/40',
   mist: 'text-mist border-line',
 }
 

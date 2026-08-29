@@ -13,6 +13,7 @@ export function UploadDropzone({
   uploading,
   progress,
   uploadError,
+  analyzeSlot,
 }) {
   const [dragActive, setDragActive] = useState(false)
   const inputRef = useRef(null)
@@ -97,6 +98,7 @@ export function UploadDropzone({
         >
           {uploadLabel}
         </button>
+        {analyzeSlot}
         {uploading && (
           <div className="h-[3px] w-32 bg-line">
             <div

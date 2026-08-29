@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Reveal } from '../components/Reveal'
 import { SectionHeading } from '../components/SectionHeading'
 import { UploadDropzone } from '../components/UploadDropzone'
@@ -7,15 +8,19 @@ import { useAnalysis } from '../context/AnalysisContext'
 import { api } from '../services/api'
 
 export function IngestPage() {
-  const { refetch: refetchAnalysis } = useAnalysis()
+  const { status: analysisStatus, runAnalysis, refetch: refetchAnalysis } = useAnalysis()
+  const navigate = useNavigate()
   const [pendingFiles, setPendingFiles] = useState([])
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [uploadError, setUploadError] = useState(null)
   const [vendors, setVendors] = useState([])
   const [vendorsLoading, setVendorsLoading] = useState(true)
+  const [backendStatus, setBackendStatus] = useState('checking')
   const [removingIds, setRemovingIds] = useState(() => new Set())
   const [removeError, setRemoveError] = useState(null)
+
+  const analyzing = analysisStatus === 'running'
 
   useEffect(() => {
     api
@@ -26,6 +31,41 @@ export function IngestPage() {
       })
       .finally(() => setVendorsLoading(false))
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .health()
+      .then(() => {
+        if (!cancelled) setBackendStatus('online')
+      })
+      .catch(() => {
+        if (!cancelled) setBackendStatus('offline')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const readyVendors = vendors.filter((v) => v.processing_status === 'success')
+
+  function handleAnalyze() {
+    // Guards against duplicate requests from double-clicks or repeated
+    // Enter/Space activation while a request is already in flight -- and,
+    // since `analyzing` comes from the shared AnalysisContext, this also
+    // blocks a second run if one was already started from the Analyze page.
+    if (analyzing || backendStatus !== 'online' || readyVendors.length === 0) return
+    // No vendor IDs are sent -- POST /analyze already analyzes every
+    // vendor with processing_status "success" on the backend, so this one
+    // call covers all uploaded-and-extracted vendors at once. Success/error
+    // state is tracked by the shared context, not locally. Not awaited: the
+    // guard above sets statusRef.current/status to 'running' synchronously
+    // before the first await inside runAnalysis, so by the time navigate()
+    // below runs, the shared status is already 'running' -- the Analyze
+    // page will see it immediately on mount instead of a stale 'empty'.
+    runAnalysis()
+    navigate('/analyze')
+  }
 
   function addFiles(files) {
     setPendingFiles((prev) => [...prev, ...files])
@@ -108,7 +148,20 @@ export function IngestPage() {
           uploading={uploading}
           progress={progress}
           uploadError={uploadError}
+          analyzeSlot={
+            <button
+              type="button"
+              onClick={handleAnalyze}
+              disabled={analyzing || backendStatus !== 'online' || readyVendors.length === 0}
+              className="border border-accent bg-accent px-5 py-2.5 font-mono text-xs tracking-widest text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:border-line disabled:bg-transparent disabled:text-mist disabled:opacity-100"
+            >
+              {analyzing ? 'ANALYZING…' : 'ANALYZE'}
+            </button>
+          }
         />
+        {readyVendors.length === 0 && backendStatus === 'online' && (
+          <p className="mt-3 font-mono text-xs text-mist">Upload vendor proposals first.</p>
+        )}
       </Reveal>
 
       <Reveal delay={0.15} className="mt-16">
