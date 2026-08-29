@@ -1,33 +1,42 @@
 import { useEffect, useState } from 'react'
 import { EmptyState } from '../components/EmptyState'
-import { MissingInformation } from '../components/MissingInformation'
+import { Icon } from '../components/Icon'
 import { Reveal } from '../components/Reveal'
-import { RequirementsComparison } from '../components/RequirementsComparison'
-import { RiskPanel } from '../components/RiskPanel'
 import { ScoreBreakdownPanel } from '../components/ScoreBreakdownPanel'
 import { SectionHeading } from '../components/SectionHeading'
-import { useDashboard } from '../hooks/useDashboard'
+import { ComplianceDonut } from '../components/analyze/ComplianceDonut'
+import { ComplianceHeatmap } from '../components/analyze/ComplianceHeatmap'
+import { KpiCards } from '../components/analyze/KpiCards'
+import { MissingInfoSummary } from '../components/analyze/MissingInfoSummary'
+import { RankingChart } from '../components/analyze/RankingChart'
+import { RecommendationCard } from '../components/analyze/RecommendationCard'
+import { RiskCards } from '../components/analyze/RiskCards'
+import { VendorDetailDrawer } from '../components/analyze/VendorDetailDrawer'
+import { useAnalysis } from '../context/AnalysisContext'
 import { api } from '../services/api'
+import { tallyComplianceCounts } from '../utils/analyze'
 
-function RunAnalysisButton({ onRun, running }) {
+function RunAnalysisButton({ onRun, label = 'RUN ANALYSIS' }) {
   return (
     <button
       type="button"
       onClick={onRun}
-      disabled={running}
       className="border border-accent bg-accent px-5 py-2.5 font-mono text-xs tracking-widest text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
     >
-      {running ? 'RUNNING…' : 'RUN ANALYSIS'}
+      {label}
     </button>
   )
 }
 
+function SectionLabel({ children }) {
+  return <p className="font-mono text-[11px] tracking-widest text-mist">{children}</p>
+}
+
 export function AnalyzePage() {
-  const { status, data, error, refetch } = useDashboard()
-  const [running, setRunning] = useState(false)
-  const [runError, setRunError] = useState(null)
+  const { status, data, error, runAnalysis } = useAnalysis()
   const [requirements, setRequirements] = useState([])
   const [selectedVendorId, setSelectedVendorId] = useState(null)
+  const [detailOpen, setDetailOpen] = useState(false)
 
   useEffect(() => {
     api.listRequirements().then(setRequirements).catch(() => {})
@@ -39,28 +48,25 @@ export function AnalyzePage() {
     }
   }, [data, selectedVendorId])
 
-  async function handleRunAnalysis() {
-    setRunning(true)
-    setRunError(null)
-    try {
-      await api.runAnalysis()
-      await refetch()
-    } catch (err) {
-      setRunError(err.message)
-    } finally {
-      setRunning(false)
-    }
-  }
-
   const selectedVendor = data?.vendors.find((v) => v.vendor_id === selectedVendorId)
+  const recommendedVendor = data?.vendors.find(
+    (v) => v.vendor_id === data.decision_summary.recommended_vendor_id,
+  )
+  const qualifiedCount = data ? data.vendors.filter((v) => !v.disqualified).length : 0
+  const disqualifiedCount = data ? data.vendors.length - qualifiedCount : 0
+  const complianceCounts = data ? tallyComplianceCounts(data.vendors) : null
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-16 sm:py-24">
+    <div className="mx-auto max-w-6xl px-6 py-16 sm:py-24">
       <SectionHeading
         index="02"
         label="ANALYZE"
-        title="WHAT DO THE PROPOSALS ACTUALLY SAY?"
-        description="Score breakdowns, requirement matches, risks, and missing information -- computed deterministically from the extracted vendor data."
+        title="VENDOR ANALYSIS"
+        description={
+          data
+            ? `${data.vendors.length} proposal${data.vendors.length === 1 ? '' : 's'} analyzed against ${requirements.length} procurement requirement${requirements.length === 1 ? '' : 's'}.`
+            : 'Score breakdowns, requirement matches, risks, and missing information -- computed deterministically from the extracted vendor data.'
+        }
       />
 
       <div className="mt-12">
@@ -70,68 +76,111 @@ export function AnalyzePage() {
           <EmptyState
             title="ANALYSIS UNAVAILABLE"
             description={error ?? 'Could not reach the backend.'}
+            action={<RunAnalysisButton onRun={runAnalysis} label="RETRY ANALYSIS" />}
           />
         )}
 
         {status === 'empty' && (
           <EmptyState
-            title={runError ? 'ANALYSIS UNAVAILABLE' : 'NO ANALYSIS YET'}
-            description={
-              runError ??
-              'Upload vendor proposals, then run analysis to generate score breakdowns, requirement matches, and risk detection.'
-            }
-            action={<RunAnalysisButton onRun={handleRunAnalysis} running={running} />}
+            title="NO ANALYSIS YET"
+            description="Upload vendor proposals, then run analysis to generate score breakdowns, requirement matches, and risk detection."
+            action={<RunAnalysisButton onRun={runAnalysis} />}
+          />
+        )}
+
+        {status === 'running' && (
+          <EmptyState
+            title="ANALYZING…"
+            description="Running score breakdowns, requirement matching, and risk detection. This can take a minute for multiple vendors."
           />
         )}
 
         {status === 'ready' && data && (
-          <div className="space-y-16">
+          <div className="space-y-10">
+            <RecommendationCard decisionSummary={data.decision_summary} vendor={recommendedVendor} />
+
+            <KpiCards
+              vendorCount={data.vendors.length}
+              qualifiedCount={qualifiedCount}
+              disqualifiedCount={disqualifiedCount}
+              requirementCount={requirements.length}
+            />
+
             <Reveal>
-              <p className="font-mono text-xs tracking-widest text-mist">SCORE BREAKDOWN</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {data.vendors.map((vendor) => (
-                  <button
-                    key={vendor.vendor_id}
-                    type="button"
-                    onClick={() => setSelectedVendorId(vendor.vendor_id)}
-                    className={`border px-3 py-1.5 font-mono text-xs tracking-widest transition-colors ${
-                      vendor.vendor_id === selectedVendorId
-                        ? 'border-accent text-accent'
-                        : 'border-line text-mist hover:text-paper'
-                    }`}
-                  >
-                    {vendor.vendor_name}
-                  </button>
-                ))}
+              <SectionLabel>VENDOR COMPARISON</SectionLabel>
+              <div className="mt-3">
+                <RankingChart
+                  ranking={data.ranking}
+                  vendors={data.vendors}
+                  selectedVendorId={selectedVendorId}
+                  onSelect={setSelectedVendorId}
+                />
               </div>
-              <div className="mt-6">
+            </Reveal>
+
+            <Reveal>
+              <div className="flex items-baseline justify-between">
+                <SectionLabel>CATEGORY SCORE</SectionLabel>
+                <span className="text-sm text-mist">{selectedVendor?.vendor_name ?? 'Select a vendor'}</span>
+              </div>
+              <div className="mt-3 border border-line bg-surface px-5 py-2">
                 <ScoreBreakdownPanel vendorAnalysis={selectedVendor} />
               </div>
+              {selectedVendor && (
+                <button
+                  type="button"
+                  onClick={() => setDetailOpen(true)}
+                  className="mt-3 inline-flex items-center gap-1 font-mono text-xs tracking-widest text-mist transition-colors hover:text-paper"
+                >
+                  VIEW VENDOR DETAILS
+                  <Icon name="arrowRight" className="h-3 w-3" />
+                </button>
+              )}
             </Reveal>
 
             <Reveal>
-              <p className="font-mono text-xs tracking-widest text-mist">REQUIREMENTS</p>
-              <div className="mt-4">
-                <RequirementsComparison requirements={requirements} vendors={data.vendors} />
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.6fr_1fr]">
+                <div className="flex min-w-0 flex-col">
+                  <SectionLabel>REQUIREMENT COMPLIANCE</SectionLabel>
+                  <div className="mt-3 flex-1">
+                    <ComplianceHeatmap requirements={requirements} vendors={data.vendors} />
+                  </div>
+                </div>
+                <div className="flex flex-col">
+                  <SectionLabel>OVERALL COMPLIANCE</SectionLabel>
+                  <div className="mt-3 flex-1">
+                    {complianceCounts && <ComplianceDonut counts={complianceCounts} />}
+                  </div>
+                </div>
               </div>
             </Reveal>
 
             <Reveal>
-              <p className="font-mono text-xs tracking-widest text-mist">RISKS</p>
-              <div className="mt-4">
-                <RiskPanel vendors={data.vendors} />
-              </div>
-            </Reveal>
-
-            <Reveal>
-              <p className="font-mono text-xs tracking-widest text-mist">MISSING INFORMATION</p>
-              <div className="mt-4">
-                <MissingInformation vendors={data.vendors} />
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.6fr_1fr]">
+                <div>
+                  <SectionLabel>TOP RISKS</SectionLabel>
+                  <div className="mt-3">
+                    <RiskCards vendors={data.vendors} />
+                  </div>
+                </div>
+                <div>
+                  <SectionLabel>MISSING INFORMATION</SectionLabel>
+                  <div className="mt-3">
+                    <MissingInfoSummary vendors={data.vendors} />
+                  </div>
+                </div>
               </div>
             </Reveal>
           </div>
         )}
       </div>
+
+      <VendorDetailDrawer
+        vendor={selectedVendor}
+        requirements={requirements}
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+      />
     </div>
   )
 }
