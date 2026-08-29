@@ -13,8 +13,13 @@ from sqlalchemy.orm import Session
 
 from app.config import UPLOAD_DIR
 from app.db.database import get_db
-from app.db.models import Vendor
-from app.schemas.vendor import VendorSummary, VendorUploadResponse, VendorUploadResult
+from app.db.models import AnalysisResult, Vendor
+from app.schemas.vendor import (
+    VendorDeleteResponse,
+    VendorSummary,
+    VendorUploadResponse,
+    VendorUploadResult,
+)
 from app.services.pdf_service import extract_pdf
 
 logger = logging.getLogger("vendoriq")
@@ -47,6 +52,57 @@ def _derive_vendor_name(display_name: str) -> str:
 @router.get("", response_model=list[VendorSummary])
 def list_vendors(db: Session = Depends(get_db)) -> list[Vendor]:
     return db.query(Vendor).order_by(Vendor.created_at.desc()).all()
+
+
+@router.delete("/{vendor_id}", response_model=VendorDeleteResponse)
+def delete_vendor(vendor_id: str, db: Session = Depends(get_db)) -> VendorDeleteResponse:
+    """Deletes one vendor's DB record, extracted data, and uploaded file.
+
+    Only this vendor is touched -- every other vendor row and its file are
+    left untouched. Any persisted analysis snapshot that mentions this
+    vendor is also invalidated (see `_invalidate_stale_analysis`) so a
+    deleted vendor can never reappear via GET /dashboard.
+    """
+    vendor = db.get(Vendor, vendor_id)
+    if vendor is None:
+        raise HTTPException(status_code=404, detail="Vendor not found.")
+
+    stored_filename = vendor.stored_filename
+
+    _invalidate_stale_analysis(db, vendor_id)
+    db.delete(vendor)
+    db.commit()
+
+    try:
+        (UPLOAD_DIR / stored_filename).unlink(missing_ok=True)
+    except OSError:
+        logger.warning(
+            "Vendor %s deleted from the database, but its uploaded file %r "
+            "could not be removed from disk.",
+            vendor_id,
+            stored_filename,
+        )
+
+    return VendorDeleteResponse(vendor_id=vendor_id)
+
+
+def _invalidate_stale_analysis(db: Session, vendor_id: str) -> None:
+    """Deletes any persisted AnalysisResult snapshot that includes the vendor
+    being removed.
+
+    AnalysisResult stores the whole DashboardResult as one frozen JSON blob
+    per run rather than normalized per-vendor rows (see its model docstring),
+    so there is no way to strike just one vendor out of an existing snapshot
+    without recomputing scores/ranking/recommendation that were built by
+    comparing it against the others. Invalidating the snapshot instead is
+    the safe option: GET /dashboard reverts to "no analysis yet" and the
+    next POST /analyze regenerates a correct one from the vendors that
+    remain, untouched.
+    """
+    for analysis in db.query(AnalysisResult).all():
+        vendor_ids = {v.get("vendor_id") for v in analysis.result.get("vendors", [])}
+        if vendor_id in vendor_ids:
+            db.delete(analysis)
 
 
 @router.post("/upload", response_model=VendorUploadResponse)

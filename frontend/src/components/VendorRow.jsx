@@ -8,9 +8,10 @@ const STATUS = {
   rejected: { label: 'REJECTED ✕', tone: 'danger' },
 }
 
-export function VendorRow({ vendor, index }) {
+export function VendorRow({ vendor, index, onRemove, removing }) {
   const status = STATUS[vendor.processing_status] ?? STATUS.failed
   const title = vendor.vendor_name ?? vendor.source_file
+  const vendorId = vendor.vendor_id ?? vendor.id
 
   return (
     <div className="flex flex-col gap-2 border-b border-line py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -28,6 +29,17 @@ export function VendorRow({ vendor, index }) {
           </span>
         )}
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
+        {onRemove && vendorId && (
+          <button
+            type="button"
+            onClick={() => onRemove(vendor)}
+            disabled={removing}
+            className="font-mono text-xs tracking-widest text-mist transition-colors hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label={`Remove ${title}`}
+          >
+            {removing ? 'REMOVING…' : 'REMOVE'}
+          </button>
+        )}
       </div>
     </div>
   )

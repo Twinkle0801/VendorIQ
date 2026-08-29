@@ -27,6 +27,7 @@ export const api = {
     }),
   getDashboard: () => requestJson('/dashboard'),
   runAnalysis: () => requestJson('/analyze', { method: 'POST' }),
+  deleteVendor: (vendorId) => requestJson(`/vendors/${vendorId}`, { method: 'DELETE' }),
   askQuestion: (question) =>
     requestJson('/ask', {
       method: 'POST',

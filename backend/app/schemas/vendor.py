@@ -63,3 +63,10 @@ class VendorUploadResult(BaseModel):
 
 class VendorUploadResponse(BaseModel):
     vendors: list[VendorUploadResult]
+
+
+class VendorDeleteResponse(BaseModel):
+    """Response for DELETE /vendors/{vendor_id}."""
+
+    vendor_id: str
+    deleted: bool = True

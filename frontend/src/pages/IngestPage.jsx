@@ -3,15 +3,19 @@ import { Reveal } from '../components/Reveal'
 import { SectionHeading } from '../components/SectionHeading'
 import { UploadDropzone } from '../components/UploadDropzone'
 import { VendorRow } from '../components/VendorRow'
+import { useAnalysis } from '../context/AnalysisContext'
 import { api } from '../services/api'
 
 export function IngestPage() {
+  const { refetch: refetchAnalysis } = useAnalysis()
   const [pendingFiles, setPendingFiles] = useState([])
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [uploadError, setUploadError] = useState(null)
   const [vendors, setVendors] = useState([])
   const [vendorsLoading, setVendorsLoading] = useState(true)
+  const [removingIds, setRemovingIds] = useState(() => new Set())
+  const [removeError, setRemoveError] = useState(null)
 
   useEffect(() => {
     api
@@ -47,6 +51,37 @@ export function IngestPage() {
     }
   }
 
+  async function handleRemoveVendor(vendor) {
+    const vendorId = vendor.vendor_id ?? vendor.id
+    if (!vendorId || removingIds.has(vendorId)) return
+
+    const label = vendor.vendor_name ?? vendor.source_file
+    if (!window.confirm(`Remove "${label}"? This deletes the uploaded file and cannot be undone.`)) {
+      return
+    }
+
+    setRemoveError(null)
+    setRemovingIds((prev) => new Set(prev).add(vendorId))
+    try {
+      await api.deleteVendor(vendorId)
+      setVendors((prev) => prev.filter((v) => (v.vendor_id ?? v.id) !== vendorId))
+      // The backend may have invalidated a stored analysis that referenced
+      // this vendor (see DELETE /vendors/{id}) -- refresh the shared
+      // analysis state so the Analyze page doesn't keep showing a now-stale
+      // dashboard.
+      await refetchAnalysis()
+    } catch (err) {
+      // Leave the vendor in the list on failure -- no partial UI update.
+      setRemoveError(err.message)
+    } finally {
+      setRemovingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(vendorId)
+        return next
+      })
+    }
+  }
+
   return (
     <div className="mx-auto max-w-4xl px-6 py-16 sm:py-24">
       <SectionHeading
@@ -78,6 +113,11 @@ export function IngestPage() {
 
       <Reveal delay={0.15} className="mt-16">
         <p className="font-mono text-xs tracking-widest text-mist">VENDORS</p>
+        {removeError && (
+          <p className="mt-3 font-mono text-xs text-danger" role="alert">
+            {removeError}
+          </p>
+        )}
         <div className="mt-4">
           {vendorsLoading ? (
             <p className="py-8 font-mono text-xs text-mist">LOADING…</p>
@@ -93,7 +133,13 @@ export function IngestPage() {
           ) : (
             <div className="border-t border-line">
               {vendors.map((vendor, index) => (
-                <VendorRow key={vendor.vendor_id ?? vendor.id ?? index} vendor={vendor} index={index} />
+                <VendorRow
+                  key={vendor.vendor_id ?? vendor.id ?? index}
+                  vendor={vendor}
+                  index={index}
+                  onRemove={handleRemoveVendor}
+                  removing={removingIds.has(vendor.vendor_id ?? vendor.id)}
+                />
               ))}
             </div>
           )}
