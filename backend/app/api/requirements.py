@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
+from app.db.models import AnalysisResult
 from app.db.models import Requirement as RequirementModel
 from app.schemas.requirement import Requirement, RequirementSetCreate
 
@@ -24,8 +25,17 @@ def list_requirements(db: Session = Depends(get_db)) -> list[RequirementModel]:
 def replace_requirements(
     payload: RequirementSetCreate, db: Session = Depends(get_db)
 ) -> list[RequirementModel]:
-    """Replace the current requirement set with the submitted one."""
+    """Replace the current requirement set with the submitted one.
+
+    Every persisted AnalysisResult was scored against the *previous*
+    requirement set -- once that set changes, the old result no longer
+    reflects reality. It's deleted here (not just left stale) so
+    GET /dashboard correctly reverts to "no analysis yet" instead of
+    silently keeping a decision that no longer matches the requirements
+    it's shown alongside.
+    """
     db.query(RequirementModel).delete()
+    db.query(AnalysisResult).delete()
 
     rows = [
         RequirementModel(
